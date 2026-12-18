@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retro Pixel Art Background</title>
+
+
+    <style>
+
+        @media screen and (max-width: 600px) {
+
+            #originalPreview {
+                width: 94%;
+                max-width: 100%;
+                height: auto;
+            }
+
+            #previewCanvas {
+                width: 100%;
+                height: auto;
+            }
+        }
+
+
+        body {
+            margin: 0;
+            background: #000;
+            color: white;
+            font-family: monospace;
+            text-align: center;
+            overflow-x: hidden;
+        }
+
+
+
+
+        #originalPreview {
+            position: relative;
+            z-index: 10;
+
+            width: 90%;
+            max-width: 600px;
+
+            height: auto;
+
+            margin: 20px auto;
+            padding: 0;
+
+            background: transparent;
+
+            border: 2px solid #555;
+            border-radius: 0;
+
+            overflow: hidden;
+        }
+
+
+
+        #previewCanvas {
+            display: block;
+
+            width: 100%;
+            height: auto;
+
+            margin: 0;
+            padding: 0;
+
+            image-rendering: pixelated;
+
+            filter: none;
+
+            border: none;
+        }
+
+
+        #pixelCanvas {
+
+            position: fixed;
+
+            top: 0;
+            left: 0;
+
+            width: 100vw;
+            height: 100vh;
+
+            z-index: -1;
+
+            opacity: 0.35;
+
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+
+            filter:
+                saturate(1.2) contrast(1.1) brightness(0.9);
+        }
+
+        h1,
+        .controls,
+        .info {
+            position: relative;
+            z-index: 10;
+        }
+
+        h1 {
+            margin-top: 20px;
+            color: #ffcc00;
+
+            text-shadow:
+                3px 3px 0 #ff0080,
+                6px 6px 0 #000;
+        }
+
+        .controls {
+            margin: 20px;
+        }
+
+        input[type="range"] {
+            width: 250px;
+        }
+
+        select {
+            padding: 5px;
+            margin: 5px;
+        }
+
+        button {
+
+            padding: 10px 20px;
+            margin: 10px;
+
+            font-size: 16px;
+            font-weight: bold;
+
+            border: none;
+            border-radius: 8px;
+
+            cursor: pointer;
+
+            background: #ffcc00;
+        }
+
+        button:hover {
+            background: #ffd633;
+        }
+
+
+        .ui-hidden {
+
+            opacity: 0;
+
+            pointer-events: none;
+
+            transition:
+                opacity 1s ease;
+
+        }
+
+        .info {
+            color: #ccc;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>🎮 Pixel Art Generator</h1>
+
+    <div class="controls">
+
+        <input type="file" id="upload" accept="image/*">
+
+        <br><br>
+
+        ピクセルサイズ
+
+        <input type="range" id="pixelSize" min="2" max="30" value="8">
+
+        <span id="pixelValue">8</span>%
+
+        <br><br>
+
+        保存倍率
+
+        <select id="saveScale">
+            <option value="1">1倍</option>
+            <option value="2">2倍</option>
+            <option value="4" selected>4倍</option>
+            <option value="8">8倍</option>
+            <option value="16">16倍</option>
+        </select>
+
+        <br><br>
+
+        保存形式
+
+        <select id="saveFormat">
+            <option value="png">PNG</option>
+            <option value="jpeg">JPG</option>
+        </select>
+
+        <br><br>
+
+        <button id="saveBtn">
+            💾 保存
+        </button>
+
+    </div>
+
+    <div class="info">
+        画像をピクセル化します
+    </div>
+
+    <canvas id="pixelCanvas"></canvas>
+    <div id="originalPreview">
+        <canvas id="previewCanvas"></canvas>
+    </div>
+
+
+
+    <script>
+
+        const upload =
+            document.getElementById("upload");
+
+        const canvas =
+            document.getElementById("pixelCanvas");
+
+        const ctx =
+            canvas.getContext("2d");
+
+        const previewCanvas =
+            document.getElementById("previewCanvas");
+
+        const previewCtx =
+            previewCanvas.getContext("2d");
+
+        const pixelSlider =
+            document.getElementById("pixelSize");
+
+        const pixelValue =
+            document.getElementById("pixelValue");
+
+        const saveBtn =
+            document.getElementById("saveBtn");
+
+        let idleTimer;
+        let hueShift = 0;
+        let backgroundTimer = null;
+        let currentImage = null;
+
+        pixelSlider.addEventListener("input", () => {
+
+            pixelValue.textContent =
+                pixelSlider.value;
+
+            if (currentImage) {
+                renderPixelArt();
+            }
+
+        });
+
+        upload.addEventListener("change", (e) => {
+
+            const file = e.target.files[0];
+
+            if (!file) return;
+
+            const reader = new FileReader();
+
+            reader.onload = (event) => {
+
+                const img =
+                    new Image();
+
+                img.onload = () => {
+
+                    currentImage = img;
+
+                    renderPixelArt();
+
+                    startBackgroundAnimation();
+
+                };
+
+                img.src =
+                    event.target.result;
+
+            };
+
+            reader.readAsDataURL(file);
+
+        });
+
+
+        function startBackgroundAnimation() {
+
+            if (backgroundTimer !== null) {
+                return;
+            }
+
+            backgroundTimer = setInterval(() => {
+
+                hueShift =
+                    (hueShift + 0.1) % 360;
+
+                canvas.style.filter = `
+            hue-rotate(${hueShift}deg)
+            saturate(1.4)
+            contrast(1.2)
+            brightness(0.9)
+        `;
+
+            }, 100);
+        }
+
+
+        function renderPixelArt() {
+
+            if (!currentImage) return;
+
+            const scale =
+                Number(pixelSlider.value) / 100;
+
+            const width =
+                Math.max(
+                    1,
+                    Math.floor(currentImage.width * scale)
+                );
+
+            const height =
+                Math.max(
+                    1,
+                    Math.floor(currentImage.height * scale)
+                );
+
+
+            canvas.width = width;
+            canvas.height = height;
+
+            ctx.imageSmoothingEnabled = false;
+
+            ctx.clearRect(
+                0, 0,
+                width, height
+            );
+
+            ctx.drawImage(
+                currentImage,
+                0, 0,
+                width, height
+            );
+
+
+            previewCanvas.width = width;
+            previewCanvas.height = height;
+
+
+            const originalPreview =
+                document.getElementById("originalPreview");
+
+            originalPreview.style.aspectRatio =
+                `${currentImage.width} / ${currentImage.height}`;
+
+            previewCtx.imageSmoothingEnabled = false;
+
+            previewCtx.clearRect(
+                0, 0,
+                width, height
+            );
+
+            previewCtx.drawImage(
+                canvas,
+                0, 0
+            );
+        }
+
+
+        saveBtn.addEventListener("click", () => {
+
+            if (!currentImage) {
+
+                alert(
+                    "先に画像を読み込んでください"
+                );
+
+                return;
+            }
+
+            const scale = Number(
+                document.getElementById(
+                    "saveScale"
+                ).value
+            );
+
+            const format =
+                document.getElementById(
+                    "saveFormat"
+                ).value;
+
+            const saveCanvas =
+                document.createElement("canvas");
+
+            const saveCtx =
+                saveCanvas.getContext("2d");
+
+            saveCanvas.width =
+                canvas.width * scale;
+
+            saveCanvas.height =
+                canvas.height * scale;
+
+            saveCtx.imageSmoothingEnabled =
+                false;
+
+            saveCtx.drawImage(
+                canvas,
+                0,
+                0,
+                saveCanvas.width,
+                saveCanvas.height
+            );
+
+            const link =
+                document.createElement("a");
+
+            if (format === "jpeg") {
+
+                link.download =
+                    `pixel-art-${scale}x.jpg`;
+
+                link.href =
+                    saveCanvas.toDataURL(
+                        "image/jpeg",
+                        0.95
+                    );
+
+            } else {
+
+                link.download =
+                    `pixel-art-${scale}x.png`;
+
+                link.href =
+                    saveCanvas.toDataURL(
+                        "image/png"
+                    );
+
+            }
+
+            link.click();
+
+        });
+
+        function hideUI() {
+
+            document
+                .querySelector("h1")
+                .classList.add("ui-hidden");
+
+            document
+                .querySelector(".controls")
+                .classList.add("ui-hidden");
+
+            document
+                .querySelector(".info")
+                .classList.add("ui-hidden");
+
+            document
+                .getElementById("originalPreview")
+                .classList.add("ui-hidden");
+
+
+        }
+
+        function showUI() {
+
+            document
+                .querySelector("h1")
+                .classList.remove("ui-hidden");
+
+            document
+                .querySelector(".controls")
+                .classList.remove("ui-hidden");
+
+            document
+                .querySelector(".info")
+                .classList.remove("ui-hidden");
+
+            document
+                .getElementById("originalPreview")
+                .classList.remove("ui-hidden");
+
+
+        }
+
+        function resetIdleTimer() {
+
+            showUI();
+
+            clearTimeout(idleTimer);
+
+            idleTimer = setTimeout(() => {
+
+                hideUI();
+
+            }, 15000);
+
+        }
+
+        [
+            "mousemove",
+            "mousedown",
+            "touchstart",
+            "keydown",
+            "wheel"
+        ].forEach(eventName => {
+
+            document.addEventListener(
+                eventName,
+                resetIdleTimer
+            );
+
+        });
+
+        resetIdleTimer();
+
+
+    </script>
+</body>
+
+</html>
